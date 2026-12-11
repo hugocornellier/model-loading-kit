@@ -24,7 +24,10 @@ ModelFetchResponse fakeResponse(
   contentLength: bytes.length,
   body: Stream.fromIterable([
     for (var i = 0; i < bytes.length; i += chunkSize)
-      bytes.sublist(i, i + chunkSize > bytes.length ? bytes.length : i + chunkSize),
+      bytes.sublist(
+        i,
+        i + chunkSize > bytes.length ? bytes.length : i + chunkSize,
+      ),
   ]),
 );
 

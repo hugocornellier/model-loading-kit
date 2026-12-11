@@ -549,7 +549,10 @@ void main() {
       final models = download();
       final folder = await models.debugCacheDirectory('a.tflite');
       expect(folder, cacheDirectory);
-      expect(await TestModels.bundled().debugCacheDirectory('a.tflite'), isNull);
+      expect(
+        await TestModels.bundled().debugCacheDirectory('a.tflite'),
+        isNull,
+      );
     });
 
     test('404 everywhere: notFound', () async {
@@ -564,7 +567,10 @@ void main() {
     });
 
     test('allowedModels: anything else is notAllowed, no network', () async {
-      final models = download(fetcher: noNetwork(), allowedModels: {'a.tflite'});
+      final models = download(
+        fetcher: noNetwork(),
+        allowedModels: {'a.tflite'},
+      );
       await expectLater(
         models.load('b.tflite'),
         failsWith(ModelErrorReason.notAllowed, message: 'allowedModels'),

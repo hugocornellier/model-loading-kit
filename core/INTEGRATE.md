@@ -1,4 +1,4 @@
-# Integrating the shared model-loading core (v3) into a package
+# Integrating the shared model-loading core (v3.2) into a package
 
 `<pkg>` is the Dart package name (also the repository name), `<P>` the class prefix (Face, Pose,
 Hand, Cat, Dog, Animal, Object), `<core>` is `/Volumes/6TB-2024/_scratch/mlload/core` and
@@ -14,22 +14,37 @@ core is kept unchanged in `<mlload>/core-v2/`.
 those packages stay on v3 (`CORE-READY`, the v3 core kept in `<mlload>/core-v3/`). cat and dog
 check their core files against `CORE-READY-3.1`.
 
+**v3.2 (Dec 11, every package).** v3.2 is v3.1 with no `crypto`, `http` or `path_provider`
+dependency: a built-in SHA-256 (`model_sha256.dart`), `dart:io` HttpClient on native and the
+browser `fetch` on web (`model_http*.dart`), and the app folder resolved in plain Dart
+(`model_app_folder.dart`). The public `httpClient` parameter is replaced by
+`ModelFetcher? fetcher`. Every package moves to v3.2 with section 13; the core files are checked
+against `CORE-READY-3.2`. The reference integration is animal_detection 5.0.1, branch
+`feat/no-model-deps` (locally in `<mlload>/work/mlcore32/animal_detection`). In this file
+`<core>` now means `<mlload>/core-v3.2`.
+
 ## 0. What the core is
 
 Files that are BYTE-IDENTICAL in all seven packages (copied by gen_wrapper.py, checked against
 `<core>/CORE-READY`, never edited or reformatted in a package):
 
     lib/src/model_loading/core/model_cache.dart          conditional export: stub / io / web
-    lib/src/model_loading/core/model_cache_io.dart       atomic file cache (dart:io, path_provider)
+    lib/src/model_loading/core/model_app_folder.dart     the default cache root per platform (pure Dart)
+    lib/src/model_loading/core/model_cache_io.dart       atomic file cache (dart:io)
     lib/src/model_loading/core/model_cache_stub.dart
     lib/src/model_loading/core/model_cache_web.dart      Cache Storage (package:web)
     lib/src/model_loading/core/model_cli.dart            download_models (Flutter-free)
     lib/src/model_loading/core/model_errors.dart         ModelErrorReason, ModelAttempt, ModelException
-    lib/src/model_loading/core/model_fetch.dart          hosts, retries, timeouts, SHA-256 (pure Dart)
+    lib/src/model_loading/core/model_fetch.dart          hosts, retries, timeouts, streamed hashing
+    lib/src/model_loading/core/model_http.dart           ModelFetcher, ModelFetchResponse (the hook)
+    lib/src/model_loading/core/model_http_io.dart        the native fetcher (dart:io HttpClient)
+    lib/src/model_loading/core/model_http_stub.dart
+    lib/src/model_loading/core/model_http_web.dart       the web fetcher (fetch, package:web)
     lib/src/model_loading/core/model_loading_core.dart   internal barrel
     lib/src/model_loading/core/model_manifest.dart       ModelFile, ModelHost, ModelManifest, ModelUsage
     lib/src/model_loading/core/model_progress.dart       ModelDownloadProgress, ModelDownloadProgressCallback
     lib/src/model_loading/core/model_provider.dart       ModelProvider: the four modes, lazy load, cache
+    lib/src/model_loading/core/model_sha256.dart         SHA-256 (FIPS 180-4, VM/dart2js/dart2wasm)
     lib/src/model_loading/core/model_usage_scanner.dart  the `--auto` token scanner (pure Dart)
 
 They are format-clean under `dart format --language-version=3.10` (tall style). If `dart format`
@@ -147,17 +162,17 @@ loads another file type as a model), `--release-tag` (default models-v1), `--no-
 
     // <pkg>_model_loading.dart exports: ModelAttempt, ModelErrorReason, ModelException,
     // ModelFile, ModelHost, ModelDownloadProgress, ModelDownloadProgressCallback,
-    // <P>ModelException, <P>Models
+    // ModelFetcher, ModelFetchResponse, <P>ModelException, <P>Models
 
     class <P>Models extends ModelProvider {
       <P>Models.bundled({String? directory, AssetBundle? bundle});      // the default
       <P>Models.download({List<String>? hosts, Set<String>? allowedModels,
           String? cacheDirectory, int attemptsPerHost = 3,
-          Duration timeout = const Duration(seconds: 30), http.Client? httpClient});
+          Duration timeout = const Duration(seconds: 30), ModelFetcher? fetcher});
       <P>Models.bundledThenDownload({String? directory, AssetBundle? bundle,
           List<String>? hosts, Set<String>? allowedModels, String? cacheDirectory,
           int attemptsPerHost = 3, Duration timeout = const Duration(seconds: 30),
-          http.Client? httpClient});
+          ModelFetcher? fetcher});
       <P>Models.custom(Future<Uint8List> Function(String file) load);
 
       static List<ModelFile> get files;
@@ -178,10 +193,20 @@ loads another file type as a model), `--release-tag` (default models-v1), `--no-
     enum ModelErrorReason { notBundled, notAllowed, offline, timeout, notFound, httpError,
                             checksumMismatch, cacheWriteFailed }
 
-    ModelProvider.debugRetryDelay = Duration.zero;      // tests only
+    abstract class ModelFetcher {                       // the network hook
+      const ModelFetcher();
+      factory ModelFetcher.platform({Duration timeout});  // the built-in one
+      Future<ModelFetchResponse> get(Uri uri);
+    }
+    class ModelFetchResponse { ModelFetchResponse({required int statusCode,
+        required Stream<List<int>> body, int? contentLength}); }
 
-Defaults: directory `assets/<pkg>/models`; cache `<application support>/<pkg>/models-v1`
-(native) or Cache Storage (web). `message` always starts with a summary line, followed by the
+    ModelProvider.debugRetryDelay = Duration.zero;      // tests only
+    String? debugCacheDirectory(String file);           // @visibleForTesting; null on web,
+                                                        // bundled and custom
+
+Defaults: directory `assets/<pkg>/models`; cache `<app folder>/<pkg>/models-v1` (native, the
+app folder from `model_app_folder.dart`, see section 13) or Cache Storage (web). `message` always starts with a summary line, followed by the
 fix: the exact `download_models --models` command for notBundled, the `allowedModels` line for
 notAllowed, and the hosts plus a CORS hint for network errors on the web.
 
@@ -191,10 +216,8 @@ notAllowed, and the hosts plus a CORS hint for network errors on the web.
       sdk: ">=3.10.0 <4.0.0"        # or higher, never lower than 3.10
 
     dependencies:
-      crypto: ^3.0.6
-      http: ^1.3.0
-      path_provider: ^2.1.5
-      web: ^1.1.1                    # always: model_cache.dart imports model_cache_web.dart
+      web: ^1.1.1                    # always: model_cache.dart and model_http.dart import web
+      # v3.2: NO crypto, http or path_provider (unless the package's own code uses them)
 
 Keep any higher constraint the package already has.
 
@@ -247,7 +270,8 @@ rewritten).
 ## 7. Example app
 
 - `example/pubspec.yaml`: under `flutter: assets:`, `- assets/<pkg>/models/`. Dev deps:
-  `integration_test`, `http: ^1.3.0`, `crypto: ^3.0.6`.
+  `integration_test` (v3.2: no `http` or `crypto`; keep `path_provider` as a dependency of
+  the example: the integration test compares the core's folder with it).
 - Commit `example/assets/<pkg>/models/.gitkeep`, and put in `example/.gitignore`:
 
       assets/<pkg>/models/*
@@ -331,7 +355,7 @@ rewritten).
   the build hooks of every package in the app's package graph before any entry point, whatever
   that entry point imports (a script with no imports pays it too), there is no flag to skip
   them in Dart 3.13, and `dart pub global activate` refuses packages with hooks. The CLI itself
-  needs only `dart:` libraries, http and crypto, so it runs hook-free with a package config
+  needs only `dart:` libraries, so it runs hook-free with a package config
   that leaves out the packages with a `hook/` folder (dartcv4, objective_c):
   `dart --packages=<filtered package_config.json> <pkg root>/bin/download_models.dart ...`
   takes 0.64 s for `--help` and 1.4 s to download a 4.5 MB file on a cold `.dart_tool`. The
@@ -496,3 +520,129 @@ once per app, in its owner's folder:
   test checks the owner-folder layout, the fallback, an explicit directory, the notBundled folder
   and the shared cache (it imports `package:<owner>/<owner>.dart as <x> show <O>Models`, so the
   example depends on the owner package directly).
+
+## 13. Moving to v3.2 (from v3 or v3.1)
+
+v3.2 changes only what the three dependencies did. Modes, reasons, messages, retries and backoff,
+the host order, the CLI flags and the native cache sub-path `<pkg>/models-v1` are the v3.1 ones.
+The reference is animal_detection 5.0.1, branch `feat/no-model-deps`: one commit, copy what it
+does.
+
+### What changed in the core
+
+- `model_sha256.dart` (new): `sha256Hex(bytes)` and the incremental `ModelSha256`
+  (`add`, `close`, `closeHex`, `length`). FIPS 180-4, 32-bit masked, correct on the VM, dart2js
+  and dart2wasm, and past 512 MB (the bit length is split by division, not shifts). Downloads
+  hash while they stream: no second pass over the file.
+- `model_http.dart`, `model_http_io.dart`, `model_http_web.dart`, `model_http_stub.dart` (new):
+  the public hook `ModelFetcher` (`Future<ModelFetchResponse> get(Uri uri)`,
+  `ModelFetcher.platform({Duration timeout})`) and `ModelFetchResponse(statusCode:, body:,
+  contentLength:)`. Native: one `dart:io` HttpClient per GET, maxRedirects 10, the connection
+  timeout plus a per-chunk idle timeout, the default proxy (HttpClient's own, from the
+  environment) and the default `Dart/<version> (dart:io)` User-Agent; the client closes when the
+  body ends or is cancelled. Web: `window.fetch` through package:web, the body read with a
+  `ReadableStreamDefaultReader` (progress updates while each file arrives), an AbortController
+  for the timeout (re-armed per chunk) and for a cancelled body.
+- `model_app_folder.dart` (new): `resolveModelAppFolder(...)`, pure Dart (no `dart:io`, every
+  input a parameter). `cacheDirectory:` always wins; otherwise:
+
+      iOS      $HOME/Library/Application Support                       == path_provider
+      Android  /data/user/<n>/<app>/files or /data/data/<app>/files,  == path_provider
+               from Directory.systemTemp (Flutter's code_cache); anything else: a folder
+               under systemTemp, and a one-time note printed
+      macOS    ~/Library/Application Support/<CFBundleIdentifier>      == path_provider
+               (read from Contents/Info.plist next to the executable, else the exe name)
+      Windows  %LOCALAPPDATA%\<exe name>                               (path_provider: Roaming\<company>\<product>)
+      Linux    $XDG_DATA_HOME/<exe name> or ~/.local/share/<exe name>  (path_provider on CI: the same folder)
+      web      Cache Storage, unchanged
+
+  A folder that cannot be created or written gives `cacheWriteFailed`, and the message tells
+  the app to pass `cacheDirectory:`. Windows and Linux apps that used v3/v3.1 download their
+  models once more after the upgrade (the old folder is not read); Android, iOS and macOS keep
+  them (CI proves the equality, section "CI").
+- `model_cache_io.dart` uses it (no path_provider). `ModelProvider.debugCacheDirectory(file)`
+  (`@visibleForTesting`) returns the folder the cache writes to (null for bundled, custom and
+  web).
+- `model_fetch.dart` and `model_cli.dart` take a `ModelFetcher`, not an `http.Client`.
+- `model_loading_core.dart` exports the new files and adds `modelLoadingCoreVersion = '3.2.0'`.
+- No package name, host or URL appears in any core file (doc examples use `my_package`,
+  `detector.tflite`).
+
+### Public API change (breaking only for code that passed `httpClient:`)
+
+`httpClient: http.Client?` is REMOVED from `<P>Models.download(...)`,
+`<P>Models.bundledThenDownload(...)` and `runModelCli(...)`, and `fetcher: ModelFetcher?` takes
+its place (same position, same default: the built-in one). `<pkg>_model_loading.dart` also
+exports `ModelFetcher` and `ModelFetchResponse`. Everything else is unchanged. A version bump
+(patch, as animal 5.0.1, or minor) plus a CHANGELOG line saying so.
+
+### Steps per package
+
+1. Regenerate: `python3 <mlload>/core-v3.2/gen_wrapper.py --package <pkg> --prefix <P> --out .`
+   (cat/dog: the same flags they used for v3.1, including the shared folders). It copies the 18
+   core files and the core tests (new: `model_sha256_test.dart`, `model_app_folder_test.dart`),
+   and rewrites `<pkg>_models.dart`, `<pkg>_model_loading.dart`, `bin/download_models.dart`,
+   `test/<pkg>_models_test.dart`. Check the core files:
+   `(cd <pkg root> && shasum -a 256 -c) < <(grep ' lib/src/model_loading/core/' <mlload>/core-v3.2/CORE-READY-3.2)`.
+2. `pubspec.yaml`: remove `crypto`, `http` and `path_provider` from `dependencies:` unless the
+   package's OWN code (outside `lib/src/model_loading/`) imports them: `grep -rn
+   "package:crypto\|package:http\|package:path_provider" lib bin`. Keep `web: ^1.1.1`. Bump the
+   version.
+3. `example/pubspec.yaml`: remove the `crypto` and `http` dev_dependencies. KEEP or ADD
+   `path_provider` as a dependency (the integration test compares the core's folder with it; in
+   animal the example also uses it). `test_harness/model_loading_web/pubspec.yaml`: remove the
+   `crypto` and `http` dev_dependencies. No pubspec lists crypto or http afterwards.
+4. The integration test (`example/integration_test/model_loading_integration_test.dart`) and
+   the web harness test: copy animal's and rename. They replace `http.Client` wrappers with
+   `ModelFetcher` subclasses (`_CountingFetcher` around `ModelFetcher.platform()`,
+   `_ThrowingFetcher`, `_WrongBytesFetcher`), use `sha256Hex` from
+   `package:<pkg>/src/model_loading/core/model_sha256.dart` (with
+   `// ignore_for_file: implementation_imports`), check that mode C reports progress during each
+   file (`fileBytes < fileTotal` more than once) and that its files are in
+   `debugCacheDirectory`, and add the 'app folder' group. That group expects, with the
+   example's ids:
+   - Android, iOS, macOS: `getApplicationSupportDirectory()` + `/<pkg>/models-v1` (macOS also
+     checks the folder ends with `/<macOS PRODUCT_BUNDLE_IDENTIFIER>`);
+   - Windows: `%LOCALAPPDATA%\<BINARY_NAME>\<pkg>\models-v1`;
+   - Linux: `$XDG_DATA_HOME` or `$HOME/.local/share`, then `/<BINARY_NAME>/<pkg>/models-v1`;
+   plus: two providers give the same folder, it is writable, bundled gives null, and it prints
+   `APP FOLDER <os>: core=... path_provider=... systemTemp=... exe=...`. Replace
+   `animal_detection_example` and `com.example.animalDetectionExample` with the values in the
+   package's `example/linux/CMakeLists.txt`, `example/windows/CMakeLists.txt` (BINARY_NAME) and
+   `example/macos/Runner/Configs/AppInfo.xcconfig` (PRODUCT_BUNDLE_IDENTIFIER).
+5. Any other test or example code that passed `httpClient:` or built an `http.Client` for the
+   provider: switch to `fetcher:` with a `ModelFetcher` subclass (tests: `FakeFetcher` and
+   `fakeResponse` from `test/model_loading/test_manifest.dart`).
+6. README: replace any `httpClient` text with the `fetcher:` hook (animal's "Network notes"
+   has the example), and add or update the per-platform cache folder table (animal's "Model
+   Cache Management"). CHANGELOG: the dependencies removed, `httpClient` -> `fetcher`, the
+   Windows/Linux cache move (one re-download), web progress during each file.
+7. Local: `dart format --set-exit-if-changed` on the package's own files, `flutter analyze`
+   (root, example, harness), `flutter test` on the VM, `flutter pub publish --dry-run` (0
+   warnings, no .tflite). Never publish.
+8. CI: no workflow change is needed for v3.2 itself. The targeted run (section 8 rules) adds a
+   dart2wasm unit step: `flutter test --platform chrome --wasm test/model_loading/
+   test/<pkg>_models_test.dart test/model_usage_map_test.dart`. Take every fix in
+   LEAD-NOTES-V3 (SDK package retries, apt-install + archive restore, the Windows unzip
+   stand-in, download_models 3 tries 30 s apart, the iOS launch gate).
+
+### cat and dog (v3.1 -> v3.2)
+
+They include animal_detection's files, so they need animal_detection 5.0.1 (the first with
+v3.2): `animal_detection: ^5.0.1` once it is on pub.dev, and a v3.2 animal before that for CI
+(a git or path override on the throwaway branch only, never in a published pubspec). Their own
+core files move to v3.2 with steps 1 to 8; the shared-folder parts of section 12 are unchanged.
+
+### face, pose, hand, object (v3 -> v3.2)
+
+v3.1 added nothing for packages whose files are all their own, so v3 -> v3.2 is the same steps
+1 to 8. Regenerate, never patch a core file.
+
+### What CI showed on animal (see the mlcore32 report)
+
+The 'app folder' group passed on every runner: Android API 34 (systemTemp
+`/data/user/0/<app>/code_cache`, core == path_provider `/data/user/0/<app>/files`), iOS
+(core == path_provider), macOS (core == path_provider, bundle id read from the built XML
+Info.plist), Windows (`C:\Users\runneradmin\AppData\Local\animal_detection_example`,
+path_provider `...\AppData\Roaming\com.example\animal_detection_example`) and Linux
+(`/home/runner/.local/share/animal_detection_example`, the same as path_provider there).

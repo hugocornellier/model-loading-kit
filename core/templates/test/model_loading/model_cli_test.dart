@@ -29,14 +29,15 @@ void main() {
     await app.delete(recursive: true);
   });
 
-  ModelFetcher serving({int? status, Uint8List? body}) => FakeFetcher((r) async {
-    requests.add(r);
-    if (status != null) return fakeResponse(const [], status);
-    final bytes = body ?? testFiles[r.pathSegments.last];
-    return bytes == null
-        ? fakeResponse(const [], 404)
-        : fakeResponse(bytes, 200);
-  });
+  ModelFetcher serving({int? status, Uint8List? body}) =>
+      FakeFetcher((r) async {
+        requests.add(r);
+        if (status != null) return fakeResponse(const [], status);
+        final bytes = body ?? testFiles[r.pathSegments.last];
+        return bytes == null
+            ? fakeResponse(const [], 404)
+            : fakeResponse(bytes, 200);
+      });
 
   Future<int> run(List<String> args, {ModelFetcher? fetcher}) => runModelCli(
     args,

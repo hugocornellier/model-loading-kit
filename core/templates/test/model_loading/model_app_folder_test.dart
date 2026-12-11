@@ -85,7 +85,10 @@ void main() {
             : temp;
         final folder = resolve('android', temp: temp);
         expect(folder.path, '$trimmed/model_cache');
-        expect(folder.note, allOf(contains(trimmed), contains('cacheDirectory:')));
+        expect(
+          folder.note,
+          allOf(contains(trimmed), contains('cacheDirectory:')),
+        );
         expect(folder.toString(), contains(folder.note!));
       });
     }
@@ -214,10 +217,7 @@ void main() {
     });
 
     test('neither: an exception', () {
-      expect(
-        () => resolve('linux'),
-        throwsA(isA<ModelAppFolderException>()),
-      );
+      expect(() => resolve('linux'), throwsA(isA<ModelAppFolderException>()));
     });
   });
 
