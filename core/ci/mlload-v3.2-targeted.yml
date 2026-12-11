@@ -5,7 +5,7 @@ name: mlcore32 targeted (animal)
 
 on:
   push:
-    branches: ['ci/mlcore32-animal']
+    branches: ['ci/mlcore32b-animal']
 
 jobs:
   unit:
