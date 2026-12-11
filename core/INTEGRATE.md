@@ -566,6 +566,16 @@ does.
   (`@visibleForTesting`) returns the folder the cache writes to (null for bundled, custom and
   web).
 - `model_fetch.dart` and `model_cli.dart` take a `ModelFetcher`, not an `http.Client`.
+- `clearCache()` deletes only this package's own model files (manifest entries with
+  `package == manifest.package`, so a `bundledDirectory` file of another package is left alone)
+  and their `<name>.<pid>.<hex>.part` leftovers. `ModelCache.clear(Iterable<String> fileNames)`
+  takes the names (it was `clear()`, which deleted EVERY file in the folder: with
+  `cacheDirectory:` that was the app's own folder, and cat clearing deleted animal's files).
+  On the web it deletes only those names from the package's Cache Storage cache (the cache
+  itself once it is empty) and from the memory fallback. Tests: `model_cache_io_test.dart`
+  (foreign files and `.part` names, a `cacheDirectory:` app folder, a folder shared by two
+  packages), `model_cache_web_test.dart`, `model_provider_test.dart` (another package's files
+  survive; download works after a clear), and the integration tests.
 - `model_loading_core.dart` exports the new files and adds `modelLoadingCoreVersion = '3.2.0'`.
 - No package name, host or URL appears in any core file (doc examples use `my_package`,
   `detector.tflite`).
@@ -575,7 +585,8 @@ does.
 `httpClient: http.Client?` is REMOVED from `<P>Models.download(...)`,
 `<P>Models.bundledThenDownload(...)` and `runModelCli(...)`, and `fetcher: ModelFetcher?` takes
 its place (same position, same default: the built-in one). `<pkg>_model_loading.dart` also
-exports `ModelFetcher` and `ModelFetchResponse`. Everything else is unchanged. A version bump
+exports `ModelFetcher` and `ModelFetchResponse`. `clearCache()` keeps its signature but deletes
+only the package's own model files (above). Everything else is unchanged. A version bump
 (patch, as animal 5.0.1, or minor) plus a CHANGELOG line saying so.
 
 ### Steps per package
@@ -615,10 +626,11 @@ exports `ModelFetcher` and `ModelFetchResponse`. Everything else is unchanged. A
 5. Any other test or example code that passed `httpClient:` or built an `http.Client` for the
    provider: switch to `fetcher:` with a `ModelFetcher` subclass (tests: `FakeFetcher` and
    `fakeResponse` from `test/model_loading/test_manifest.dart`).
-6. README: replace any `httpClient` text with the `fetcher:` hook (animal's "Network notes"
-   has the example), and add or update the per-platform cache folder table (animal's "Model
-   Cache Management"). CHANGELOG: the dependencies removed, `httpClient` -> `fetcher`, the
-   Windows/Linux cache move (one re-download), web progress during each file.
+6. README: use the package's README from `<mlload>/docs-v32/<pkg>/README.md` (animal's
+   "fetcher" section has the hook, "Where downloads are stored" the per-platform folder table
+   and the `clearCache()` rule). CHANGELOG: `<mlload>/docs-v32/<pkg>/CHANGELOG-entry.md` (the
+   dependencies removed, `httpClient` -> `fetcher`, the Windows/Linux cache move with one
+   re-download, web progress during each file, `clearCache()` own files only).
 7. Local: `dart format --set-exit-if-changed` on the package's own files, `flutter analyze`
    (root, example, harness), `flutter test` on the VM, `flutter pub publish --dry-run` (0
    warnings, no .tflite). Never publish.
