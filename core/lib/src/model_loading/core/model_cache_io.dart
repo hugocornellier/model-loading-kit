@@ -68,17 +68,41 @@ class ModelCache {
     }
   }
 
-  /// Removes every file (including leftover `.part` files) from the cache
-  /// directory. Subdirectories are left alone.
-  Future<void> clear() async {
+  /// Removes the files named [fileNames] and the `.part` files a write of
+  /// one of them left behind (`<name>.<pid>.<suffix>.part`, after a crash).
+  ///
+  /// Nothing else in the folder is touched: it may be the app's own folder
+  /// (passed as `cacheDirectory:`) or hold another package's files.
+  Future<void> clear(Iterable<String> fileNames) async {
+    final names = fileNames.toSet();
+    if (names.isEmpty) return;
     final directory = await _resolveDirectory();
+    final separator = Platform.pathSeparator;
     try {
       await for (final entity in directory.list(followLinks: false)) {
-        if (entity is File) await entity.delete();
+        if (entity is! File) continue;
+        final path = entity.path;
+        final name = path.substring(path.lastIndexOf(separator) + 1);
+        if (names.contains(name) || _isPartOf(name, names)) {
+          try {
+            await entity.delete();
+          } on PathNotFoundException {
+            // Removed by another process meanwhile.
+          }
+        }
       }
     } on PathNotFoundException {
       // Nothing cached yet.
     }
+  }
+
+  /// The shape of the `.part` files [write] creates: `.<pid>.<hex>.part`.
+  static final RegExp _partSuffix = RegExp(r'\.[0-9]+\.[0-9a-f]+\.part$');
+
+  /// Whether [name] is a `.part` file [write] made for one of [names].
+  static bool _isPartOf(String name, Set<String> names) {
+    final match = _partSuffix.firstMatch(name);
+    return match != null && names.contains(name.substring(0, match.start));
   }
 
   /// The folder the files are stored in.

@@ -277,14 +277,23 @@ abstract class ModelProvider {
     await _cacheOf(entry).delete(file);
   }
 
-  /// Removes every cached file of this package (including files it uses
-  /// from another package). Bundled files are never removed.
+  /// Removes the cached copies of this package's own model files, and any
+  /// partial download of them left by a crash.
+  ///
+  /// Nothing else is ever deleted: not the other files of a folder passed
+  /// as `cacheDirectory:` (it may be the app's own folder), not the files
+  /// this package uses from another package (that package and the app may
+  /// still need them; [remove] deletes one by name), and never a bundled
+  /// file.
   Future<void> clearCache() async {
     if (!_downloads) return;
-    final seen = <ModelCache>{};
+    final own = <ModelCache, List<String>>{};
     for (final entry in manifest.files) {
-      final cache = _cacheOf(entry);
-      if (seen.add(cache)) await cache.clear();
+      if (entry.package != manifest.package) continue;
+      own.putIfAbsent(_cacheOf(entry), () => []).add(entry.name);
+    }
+    for (final MapEntry(key: cache, value: names) in own.entries) {
+      await cache.clear(names);
     }
   }
 

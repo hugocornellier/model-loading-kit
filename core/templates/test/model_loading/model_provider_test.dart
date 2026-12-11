@@ -21,14 +21,21 @@ void main() {
     ModelProvider.debugRetryDelay = const Duration(milliseconds: 1);
   });
 
+  /// Empties the caches of both test packages (clearCache of one never
+  /// touches the other's files).
+  Future<void> clearBoth() async {
+    await TestModels.download(cacheDirectory: cacheDirectory).clearCache();
+    await OtherModels.download(cacheDirectory: cacheDirectory).clearCache();
+  }
+
   setUp(() async {
     requests = [];
     cacheDirectory = await createTestCacheDirectory();
-    await TestModels.download(cacheDirectory: cacheDirectory).clearCache();
+    await clearBoth();
   });
 
   tearDown(() async {
-    await TestModels.download(cacheDirectory: cacheDirectory).clearCache();
+    await clearBoth();
     await deleteTestCacheDirectory(cacheDirectory);
   });
 
@@ -616,11 +623,34 @@ void main() {
       await models.download(['a.tflite', 'other.tflite']);
       await models.remove('a.tflite');
       expect(await models.missing(['a.tflite', 'other.tflite']), ['a.tflite']);
+      await models.download(['a.tflite', 'b.tflite']);
       await models.clearCache();
-      expect(await models.missing(['a.tflite', 'other.tflite']), [
+      // Only the package's own files go; other.tflite belongs to pkg_other.
+      expect(await models.missing(['a.tflite', 'b.tflite', 'other.tflite']), [
         'a.tflite',
-        'other.tflite',
+        'b.tflite',
       ]);
+      // Downloads work again after clearCache.
+      final before = requests.length;
+      expect(await models.load('a.tflite'), testFiles['a.tflite']);
+      expect(requests, hasLength(before + 1));
+    });
+
+    test('clearCache leaves the files of another package alone', () async {
+      final mine = download();
+      await mine.download(['a.tflite', 'other.tflite']);
+      final owner = OtherModels.download(
+        cacheDirectory: cacheDirectory,
+        fetcher: noNetwork(),
+      );
+      await mine.clearCache();
+      expect(await mine.isAvailable('a.tflite'), isFalse);
+      expect(await owner.isAvailable('other.tflite'), isTrue);
+      expect(await mine.isAvailable('other.tflite'), isTrue);
+      await mine.download(['a.tflite']);
+      await owner.clearCache();
+      expect(await owner.isAvailable('other.tflite'), isFalse);
+      expect(await mine.isAvailable('a.tflite'), isTrue);
     });
   });
 
