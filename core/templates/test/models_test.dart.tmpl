@@ -92,7 +92,7 @@ void main() {
       bundle: MapAssetBundle({'__DEFAULT_DIRECTORY__/__SMALL_FILE__': bytes}),
     );
     expect(await models.load('__SMALL_FILE__'), bytes);
-  });
+  });__SHARED_TESTS__
 
   test('download: a file outside allowedModels is notAllowed', () async {
     final models = __PREFIX__Models.download(

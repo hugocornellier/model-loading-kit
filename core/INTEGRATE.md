@@ -8,6 +8,12 @@ The reference integration is animal_detection, branch `feat/model-loading-v3` (o
 locally in `<mlload>/work/mlcore3/animal_detection`). When in doubt, copy what it does. The v2
 core is kept unchanged in `<mlload>/core-v2/`.
 
+**v3.1 (Dec 10, cat_detection and dog_detection only).** v3.1 adds the shared folders of section
+12 for packages that include another package's files. For a package whose files are all its own
+(face, pose, hand, object, animal) the generated wrapper and every message are the same as v3:
+those packages stay on v3 (`CORE-READY`, the v3 core kept in `<mlload>/core-v3/`). cat and dog
+check their core files against `CORE-READY-3.1`.
+
 ## 0. What the core is
 
 Files that are BYTE-IDENTICAL in all seven packages (copied by gen_wrapper.py, checked against
@@ -274,16 +280,40 @@ rewritten).
 - The command skips files already present with the right SHA-256 (a cache hit costs no network)
   and exits 1 on any failure.
 - Use the same steps on Windows (`shell: bash`).
-- Android: a corrupt NDK download ("Error reading Zip content") fails the Gradle build, and it
-  hit 1 of 10 Android jobs in animal's count. Before the emulator step, install the NDK with
-  sdkmanager in a loop of 3 that runs `rm -rf "$ANDROID_HOME/ndk/<version>" "$ANDROID_HOME"/.temp`
-  between tries (flutter_litert's `scripts/android_sdk_packages.sh`; the version is
-  `val ndkVersion` in `$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt`).
+- Android: a corrupt SDK package download ("Error reading Zip content") fails the job: the NDK
+  inside the Gradle build (1 of 10 Android jobs in animal's count), or the emulator or system
+  image inside `reactivecircus/android-emulator-runner`'s own sdkmanager (1 of 10 in cat's
+  count). Before the emulator step, install all three with sdkmanager, 3 tries each, with
+  `rm -rf "$ANDROID_HOME/<package path>" "$ANDROID_HOME"/.temp` between tries: the step
+  "Install the Android NDK, emulator and system image (3 tries each)" in
+  `ci/mlload-v3-targeted.yml` (flutter_litert's `scripts/android_sdk_packages.sh`; the NDK
+  version is `val ndkVersion` in
+  `$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt`, the system
+  image must match the emulator step's api-level, target and arch). Put it in every workflow
+  with an emulator job, targeted and full.
   Do NOT pre-build the APK before the emulator step: then the test starts about 45 s after boot,
   and 4 of 10 animal jobs froze mid-suite with no Dart timeout firing (the emulator graphics
   freeze AgeLapse and flutter_litert also saw). With the build inside the emulator step the
   emulator idles several minutes first, and 19 of 19 ran clean. The test itself runs once, so a
   retry never hides a test flake.
+- iOS: `flutter test -d <simulator>` finds the app's VM service only through a line read from a
+  simulator `log stream` it starts together with `simctl launch`, and waits for that line with
+  no timeout. When the stream connects after the app printed it, the run stalls silently until
+  the attempt limit ("0 tests passed"); this hit 4 of 16 iOS attempts in animal's count, one job
+  three times in a row. Copy `ci/ios_simulator_launch/` (flutter_litert's
+  `scripts/ios_simulator_launch`, an xcrun stand-in that holds the launch until the stream is
+  connected) to `.github/scripts/ios_simulator_launch/` and run every iOS `flutter test` as
+  `PATH="$GITHUB_WORKSPACE/.github/scripts/ios_simulator_launch:$PATH" flutter test ...`, with
+  `IOS_LAUNCH_GATE_LOG="$RUNNER_TEMP/ios-launch-gate.log"` exported and printed after each
+  attempt (see animal's `integration.yml` and `ci/mlload-v3-targeted.yml`).
+- Windows (since 2026-12-10): runner images from 20261207 no longer have `unzip`
+  (actions/runner-images#15504), so `subosito/flutter-action` fails with "unzip: command not
+  found" whenever its Flutter cache misses (a new beta or stable release). Put the step in
+  `ci/windows-unzip-step.yml` between `actions/checkout` and `subosito/flutter-action` in every
+  Windows job (animal: `build-windows` and `integration-windows`). It does nothing when `unzip`
+  exists, and otherwise puts a 7-Zip stand-in on the PATH. Checked 20 of 20 on a throwaway
+  branch, every job using the stand-in (5 on the new image, 15 on the old one with `unzip`
+  removed).
 - The targeted workflow animal used for its 1x and 10x counts (new tests only, all six
   platforms) is in `ci/mlload-v3-targeted.yml` here: copy it to your throwaway branch, rename
   `animal_detection`, the trigger branch and the model count, and delete the other workflows
@@ -296,6 +326,16 @@ rewritten).
   or cache `example/.dart_tool/hooks_runner/shared` keyed on the dartcv4 version from
   `example/pubspec.lock` (as animal's Linux and Windows jobs do) on every runner that runs it.
   A 10-minute limit timed out 1 iOS job of 10 in animal's count.
+  Measured locally (Apple silicon Mac, Dart 3.13.4, dartcv4 2.3.3): 5 min 14 s cold (even for
+  `--help`; it leaves 480 MB in `.dart_tool/hooks_runner`), 0.9 to 1.4 s warm. `dart run` runs
+  the build hooks of every package in the app's package graph before any entry point, whatever
+  that entry point imports (a script with no imports pays it too), there is no flag to skip
+  them in Dart 3.13, and `dart pub global activate` refuses packages with hooks. The CLI itself
+  needs only `dart:` libraries, http and crypto, so it runs hook-free with a package config
+  that leaves out the packages with a `hook/` folder (dartcv4, objective_c):
+  `dart --packages=<filtered package_config.json> <pkg root>/bin/download_models.dart ...`
+  takes 0.64 s for `--help` and 1.4 s to download a 4.5 MB file on a cold `.dart_tool`. The
+  default command stays `dart run <pkg>:download_models`; see the mlcore3 report for options.
 - New test steps get step-level `timeout-minutes`. macOS and iOS matrices with more than one
   entry get `strategy.max-parallel: 2`.
 
@@ -423,3 +463,36 @@ names with their replacements; a migration example.
 Licences: check each model's terms in NOTICE, assets/models/LICENSE.md and the README table.
 Animal had to fix SuperAnimal to academic non-commercial, and add the torchvision/ImageNet
 caveat for the species classifier.
+
+## 12. Files of another package (v3.1)
+
+A usage JSON with an `include` section (cat, dog: animal_detection's four files) gives the
+manifest files whose `ModelFile.package` is not the manifest's. v3.1 keeps each of those files
+once per app, in its owner's folder:
+
+- `ModelFile.bundledDirectory` (new, optional): the asset folder the file is read from by
+  default. The generator sets it to `assets/<owner>/models` for every foreign file and leaves it
+  null for own files (null means `manifest.bundledDirectory`). `manifest.bundledDirectoryOf(name)`
+  and `manifest.bundledDirectories` read it.
+- `bundled()` / `bundledThenDownload()` with no `directory:`: a foreign file is read from its
+  owner's folder first, then from the package's own folder (an app that keeps everything there
+  still works); then notBundled, with one attempt per folder. An explicit `directory:` is the
+  only folder for every file, as in v3.
+- notBundled message: "neither A/f nor B/f is an asset of this app", the command, the pubspec
+  line of the owner folder, and a note that the folder is shared with the owner package.
+- CLI with no `--out`: each file goes to its owner's folder, and a pubspec asset line is added
+  for every folder used. `--out <dir>`: everything in that one folder (as v3). A file already
+  there with the right SHA-256 is skipped ("already present, SHA-256 verified, skipped.") unless
+  `--force`, so cat, dog and animal never fight over a file. `--list` and `--help` name each
+  file's folder. The unused note looks only at the package's own folder (or the `--out` folder,
+  own files only) and never suggests deleting a file in another package's folder; a foreign file
+  left in the own folder that also exists in its owner's folder is named as a second copy.
+- Download cache: already keyed by the owner (`packageName: entry.package`), so a cat download of
+  an animal file is the one animal's and dog's providers find. A unit test proves it
+  (`OtherModels` in test_manifest.dart).
+- Package wiring: the example and the web harness list both folders under `flutter: assets:`
+  (with a `.gitkeep` and .gitignore lines for `assets/<owner>/models/`), CI caches both folders
+  and counts the files per folder (cat/dog: 2 own, 4 animal), and the model-loading integration
+  test checks the owner-folder layout, the fallback, an explicit directory, the notBundled folder
+  and the shared cache (it imports `package:<owner>/<owner>.dart as <x> show <O>Models`, so the
+  example depends on the owner package directly).

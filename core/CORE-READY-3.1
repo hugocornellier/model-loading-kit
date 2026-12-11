@@ -1,0 +1,33 @@
+# Shared model-loading core, SPEC v3.1 (shared files of another package). Written 2026-12-10 by mlshared, for cat_detection 5.0.0 and dog_detection 5.0.0 ONLY.
+# Toolchain: Flutter 3.47.5, Dart 3.13.4. face, pose, hand, object and animal stay on v3 (CORE-READY; v3 snapshot in ../core-v3/).
+# The twelve lib/src/model_loading/core/*.dart files are copied VERBATIM into cat and dog: their sha256 there must match these lines.
+# Check in a package: (cd <package root> && shasum -a 256 -c) < <(grep ' lib/src/model_loading/core/' CORE-READY-3.1)
+
+216864194c5dd1c2433195e3777a3164dc132feafee6c08e7a4deec5574757d9  INTEGRATE.md
+f40893eb8646d18e2befb5b17c6dc904154c1bbcc924c2a0da757baac90d3ea4  gen_wrapper.py
+3df2f303b1662a6214399917bf8b9c38cdc4b2b49daac33e4fd7ae4eb768dc9b  ci/windows-unzip-step.yml
+ac1de0bf09e71eaafc684e79ac9952e80a8df276812292c24e86faef75c29a12  lib/src/model_loading/core/model_cache.dart
+2cfad8c1d63eab7f149f8b69623f90aee5949cd0391ede6afe3df6b75017c86b  lib/src/model_loading/core/model_cache_io.dart
+f0de3970eb3b25031edb5660358e76a0e21028dc8a0a666b16de22be24e12a05  lib/src/model_loading/core/model_cache_stub.dart
+040648a00916e03e01d3851b91e80ae73d32aceba7b248ef2827c6f5cb6d465b  lib/src/model_loading/core/model_cache_web.dart
+ef50b09d7cd5f88b211640a4179cbbdfb44fc67b6bd423f10c6643058b1a7038  lib/src/model_loading/core/model_cli.dart
+4f10c18e7f5f3d29c5cc15a78a01babb61ac1cb16eabc3c5a7a34d8d86ba11a2  lib/src/model_loading/core/model_errors.dart
+8b4ed0543c47196b22d526ce46e687e5de7d8d1ad3acc4a42af1732d060a0df4  lib/src/model_loading/core/model_fetch.dart
+5a4c2bb5161b4f7f0bc65a4c9572292a68ba5b697935f510b02a946304933362  lib/src/model_loading/core/model_loading_core.dart
+37b1160e39e5f5030a8b2987ae22d8259454a83adadffdfee416361731e592e2  lib/src/model_loading/core/model_manifest.dart
+6698df7bf4edc1e1ce788023b78f8766a02bb3e4cb8a995e97cbd09fae3fbf36  lib/src/model_loading/core/model_progress.dart
+4e96c7a8715609b0b4ae333052d8cd8428ac21caef2ae369fcf5ffb533ec1384  lib/src/model_loading/core/model_provider.dart
+5dae41a5c8e1d153afd50f8fe15e94d58a6a540be6a05a2b8489e528533d93c0  lib/src/model_loading/core/model_usage_scanner.dart
+f6ee3b0f995bb45cd796989841724c1cc18f130c42a516e3a52046a7b86a5e60  templates/bin/download_models.dart.tmpl
+b5dd0ed786cedb0b66ddebc447c00fe2ff7e5467d0f55c4a0241bb2ced1bb578  templates/model_loading.dart.tmpl
+84466eab56f91c5f0f4875161672f6171a5971f0275b8db7650f11dd61d88c3e  templates/models.dart.tmpl
+dfd0c85ed983c1c1687617af4e84c8eb1184f1126a0441ae17d1c64bf1920d8b  templates/test/model_loading/model_cache_io_test.dart
+6d4cd30cb8f536abb200fcfac7db56e3e797eccab8b2e402f5fd9bb905da0910  templates/test/model_loading/model_cache_web_test.dart
+6c86d68e796b9af2006d13c9035af435c19e47e889c60da6f31fe93436a5bb9a  templates/test/model_loading/model_cli_test.dart
+3dd71dd9e55d96e082ea79ea8e0a2b0e76f6907d0bf4b27c870dc90fa1a9f99c  templates/test/model_loading/model_errors_test.dart
+ccc1c642d4400c2501a1a900c7b09e286f66f4849b439caf1d610642bd5f0a0d  templates/test/model_loading/model_provider_test.dart
+7d7df1bac4a12eef14462951b2eb389d5d2e0155fac54a3faa4b1b2b487f8c85  templates/test/model_loading/model_usage_scanner_test.dart
+45213fe746e9352a9bd38b3cbb77c4be7a2fa0ac2219a0b3538c4331ffcd25e2  templates/test/model_loading/test_cache_directory_io.dart
+fa62166200b367a20f08c37e3a107203b102d6a55d39f808729b5056bf889a92  templates/test/model_loading/test_cache_directory_web.dart
+4448ba29d0ce6a35570db0397d3c09e9648b10513ac507b2ff0f8e416ae65cfe  templates/test/model_loading/test_manifest.dart
+9ca1f86152af0d376d722d19d3e03af5e615feae98c72f4b63a6b8c2f8649ed9  templates/test/models_test.dart.tmpl

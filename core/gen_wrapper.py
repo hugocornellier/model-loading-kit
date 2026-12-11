@@ -321,6 +321,11 @@ def default_files(usage, names):
     return [n for n in names if n in needed]
 
 
+def bundled_directory(package):
+    """The app asset folder of a package's model files."""
+    return f'assets/{package}/models'
+
+
 def dart_string(value):
     return ("'" + value.replace('\\', '\\\\').replace("'", "\\'")
             .replace('$', '\\$') + "'")
@@ -336,6 +341,8 @@ def host_const(package, host, web):
 
 
 def manifest_source(package, prefix, var, entries, usage, sources_note):
+    # A file of another package is bundled in its owner's folder (core
+    # v3.1), so an app that uses both packages bundles it once.
     host_defs = []
     seen = set()
     for owner in entries:
@@ -370,7 +377,10 @@ def manifest_source(package, prefix, var, entries, usage, sources_note):
                 f'      version: {dart_string(owner["version"])},\n'
                 f'      nativeHosts: [{", ".join(native)}],\n'
                 f'      webHosts: [{", ".join(web)}],\n'
-                '    ),')
+                + (f'      bundledDirectory: '
+                   f'{dart_string(bundled_directory(owner["package"]))},\n'
+                   if owner['package'] != package else '')
+                + '    ),')
     options = []
     for o in usage['options']:
         values = ', '.join(f'{dart_string(k)}: {dart_list(v)}'
@@ -406,7 +416,7 @@ import 'core/model_manifest.dart';
 const ModelManifest {var} = ModelManifest(
   package: {dart_string(package)},
   modelsClass: '{prefix}Models',
-  bundledDirectory: 'assets/{package}/models',
+  bundledDirectory: {dart_string(bundled_directory(package))},
   files: [
 {nl.join(files)}
   ],
@@ -421,6 +431,83 @@ const ModelManifest {var} = ModelManifest(
   ),
 );
 '''
+
+
+def shared_folders_doc(package, entries):
+    """The dartdoc lines naming the folders of other packages' files."""
+    others = [e['package'] for e in entries if e['package'] != package]
+    if not others:
+        return ''
+    folders = ' and '.join(f'`{bundled_directory(o)}`' for o in others)
+    owners = ' and '.join(others)
+    return ('\n  ///\n'
+            f'  /// Without [directory], the files of {owners} come from\n'
+            f'  /// {folders} first (the folder {owners}\n'
+            '  /// uses too, so an app that uses both packages bundles them once),\n'
+            f'  /// then from `{bundled_directory(package)}`.')
+
+
+def shared_tests(package, prefix, entries):
+    """Tests of the owner-folder layout, for packages with other packages'
+    files (empty otherwise, so their generated test is unchanged)."""
+    others = [e for e in entries if e['package'] != package]
+    if not others:
+        return ''
+    tests = []
+    for owner in others:
+        name = min(owner['names'], key=lambda n: owner['table'][n]['size'])
+        own_dir = bundled_directory(package)
+        owner_dir = bundled_directory(owner['package'])
+        tests.append(f'''
+
+  test('bundled: {name} comes from {owner_dir}, then {own_dir}',
+      () async {{
+    expect(manifest.bundledDirectoryOf('{name}'), '{owner_dir}');
+    final shared = Uint8List.fromList([1]);
+    final fallback = Uint8List.fromList([2]);
+    expect(
+      await {prefix}Models.bundled(
+        bundle: MapAssetBundle({{
+          '{owner_dir}/{name}': shared,
+          '{own_dir}/{name}': fallback,
+        }}),
+      ).load('{name}'),
+      shared,
+    );
+    expect(
+      await {prefix}Models.bundled(
+        bundle: MapAssetBundle({{'{own_dir}/{name}': fallback}}),
+      ).load('{name}'),
+      fallback,
+    );
+    expect(
+      await {prefix}Models.bundled(
+        directory: 'assets/ml',
+        bundle: MapAssetBundle({{'assets/ml/{name}': fallback}}),
+      ).load('{name}'),
+      fallback,
+    );
+    try {{
+      await {prefix}Models.bundled(bundle: MapAssetBundle({{}})).load('{name}');
+      fail('expected {prefix}ModelException');
+    }} on {prefix}ModelException catch (e) {{
+      expect(e.reason, ModelErrorReason.notBundled);
+      expect(
+        e.message,
+        startsWith(
+          '{name}: no bundled copy (neither {owner_dir}/{name} nor '
+          '{own_dir}/{name} is an asset of this app).',
+        ),
+      );
+      expect(e.message, contains('    - {owner_dir}/\\n'));
+      expect(
+        e.message,
+        contains('`dart run {package}:download_models --models {name}`'),
+      );
+      expect(e.message, contains('shared with that package'));
+    }}
+  }});''')
+    return ''.join(tests)
 
 
 def render(text, subs):
@@ -520,7 +607,9 @@ def main():
         '__PACKAGE__': args.package,
         '__PREFIX__': args.prefix,
         '__MANIFEST__': var,
-        '__DEFAULT_DIRECTORY__': f'assets/{args.package}/models',
+        '__DEFAULT_DIRECTORY__': bundled_directory(args.package),
+        '__SHARED_FOLDERS__': shared_folders_doc(args.package, entries),
+        '__SHARED_TESTS__': shared_tests(args.package, args.prefix, entries),
         '__TRIGGER__': usage['triggers'][0],
         '__DEFAULT_FILES__': dart_list(defaults),
         '__SMALL_FILE__': smallest,

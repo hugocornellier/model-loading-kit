@@ -1,12 +1,23 @@
 # model-loading-kit
 
-A snapshot of the shared model-loading core ("core v3") that the 7 Flutter detection packages use
+A snapshot of the shared model-loading core ("core v3.1") that the 7 Flutter detection packages use
 (face_detection_tflite, pose_detection, hand_detection, object_detection, animal_detection, cat_detection,
 dog_detection), with its generator, spec and per-package inputs. It is published so the core can move into
 [flutter_litert](https://pub.dev/packages/flutter_litert) as one shared library.
 
-Snapshot of 2026-12-09. The core is frozen for the current package releases: every package carries a verbatim copy
-of `core/lib/src/model_loading/core/*.dart`, and `core/CORE-READY` lists their sha256.
+Snapshot of 2026-12-11, matching what the packages shipped. Every package carries a verbatim copy of
+`core/lib/src/model_loading/core/*.dart`:
+
+| Core | Packages | sha256 list |
+|---|---|---|
+| v3 | face_detection_tflite 7.0.0, pose_detection 4.0.0, hand_detection 5.0.0, object_detection 2.0.0, animal_detection 5.0.0 | `core/CORE-READY` (the v3 core files are in commit 3b2bba17 of this repo) |
+| v3.1 | cat_detection 5.0.0, dog_detection 5.0.0 | `core/CORE-READY-3.1` |
+
+v3.1 is a superset of v3 and is the core in `core/lib/` now. It adds shared folders for files owned by another
+package (`ModelFile.bundledDirectory`): cat and dog read animal_detection's files from
+`assets/animal_detection/models/`, so an app using several packages bundles them once, and the CLI writes each file
+into its owner's folder. For a package whose files are all its own, v3.1 behaves exactly like v3. See
+`core/INTEGRATE.md`.
 
 ## Layout
 | Path | What |
@@ -15,16 +26,17 @@ of `core/lib/src/model_loading/core/*.dart`, and `core/CORE-READY` lists their s
 | `core/lib/src/model_loading/core/` | The package-agnostic core (12 Dart files). |
 | `core/gen_wrapper.py`, `core/templates/` | Generator: emits each package's `<P>Models`, `<P>ModelException`, manifest, `bin/download_models.dart` and unit tests. |
 | `core/INTEGRATE.md` | How a package wires the core in. In it, `<mlload>` is this repo's root and `<core>` is `core/`. |
-| `core/ci/mlload-v3-targeted.yml` | The CI shape used to test the model-loading paths on all 6 platforms. |
-| `core/descriptions/`, `releases/`, `hosts/`, `usage/` | Per-package generator inputs: file descriptions, release assets (sha256, size), host lists, usage maps for `--auto`. These reflect work in progress on 2026-12-09 and may differ from what each package finally ships. |
+| `core/ci/` | `mlload-v3-targeted.yml`, the CI shape used to test the model-loading paths on all 6 platforms, plus the iOS simulator launch gate and the Windows unzip step it uses. |
+| `core/descriptions/`, `releases/`, `hosts/`, `usage/` | Per-package generator inputs: file descriptions, release assets (sha256, size), host lists, usage maps for `--auto`. Each package's own repo is the source of truth for what it ships. |
 
-References in `INTEGRATE.md` to `work/`, `core-v2/` or `hfup/` point to the original workspace and are not
-included.
+References in `INTEGRATE.md` to `work/`, `core-v2/`, `core-v3/` or `hfup/` point to the original workspace and are
+not included (the v3 core is commit 3b2bba17 here).
 
 ## Reference integration
-animal_detection branch
-[`feat/model-loading-v3`](https://github.com/hugocornellier/animal_detection/tree/feat/model-loading-v3) shows a
-package fully wired to the core (generated wrapper, CLI, tests, CI).
+Every package's `main` is fully wired to the core (generated wrapper, CLI, unit and integration tests, CI).
+[animal_detection](https://github.com/hugocornellier/animal_detection) is the v3 reference;
+[cat_detection](https://github.com/hugocornellier/cat_detection) is the v3.1 reference (it uses animal_detection's
+files through the shared folder).
 
 ## Licence
 Apache License 2.0, see `LICENSE`.
