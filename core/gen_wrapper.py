@@ -547,6 +547,25 @@ def sdk_lower_bound(pubspec):
     return f'{match.group(1)}.{match.group(2)}' if match else None
 
 
+# Dependencies core v3.2 no longer needs: the core has its own SHA-256, HTTP
+# client and app folder lookup.
+DROPPED_DEPS = ('crypto', 'http', 'path_provider')
+
+
+def leftover_deps(pubspec):
+    """Names in DROPPED_DEPS still under the pubspec's `dependencies:`."""
+    found, section = [], None
+    for line in read(pubspec).splitlines():
+        top = re.match(r'^([A-Za-z_]+):', line)
+        if top:
+            section = top.group(1)
+            continue
+        dep = re.match(r'^  ([A-Za-z_]+):', line)
+        if section == 'dependencies' and dep and dep.group(1) in DROPPED_DEPS:
+            found.append(dep.group(1))
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__.split('\n\n')[0],
@@ -677,6 +696,11 @@ def main():
         print('removed', os.path.relpath(path, out))
     for path in copied + generated:
         print(os.path.relpath(path, out))
+    leftover = leftover_deps(os.path.join(out, 'pubspec.yaml'))
+    if leftover:
+        print('warning: pubspec.yaml still depends on ' + ', '.join(leftover)
+              + '; core v3.2 needs none of them. Remove them unless the'
+              ' package\'s own code imports them.', file=sys.stderr)
     print(f'model files: {len(names)} ({len(own["names"])} own'
           + ''.join(f', {len(e["names"])} from {e["package"]}'
                     for e in entries[1:])

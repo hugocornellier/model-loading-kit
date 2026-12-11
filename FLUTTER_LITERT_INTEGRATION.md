@@ -14,8 +14,16 @@ exactly as on main today (flutter, flutter_web_plugins, path, quiver, ffi, web).
 no `crypto`, `http` or `path_provider`.
 
 ## Sources (public GitHub, this repo)
-Use the head of branch `core-v3.2` of https://github.com/hugocornellier/model-loading-kit and write its sha in your
-report. Before you start, check that README.md says v3.2 is FINAL (not "IN PROGRESS").
+Use the head of branch `core-v3.2` of https://github.com/hugocornellier/model-loading-kit. The status note at the
+top of README.md says where v3.2 is:
+- READY TO INTEGRATE: the core passed its first CI run on all 6 platforms; its 10x stability runs are still going.
+  Start now. Small fixes may still land on the branch.
+- FINAL: the 10x runs are green, core/CORE-READY-3.2 holds the final sha256 of every core file, and the docs in
+  docs-v32/ are done.
+Pull the branch again (a) before you start your own 10x runs and (b) before you hand off. If core/lib/ changed,
+re-take the changed files verbatim, rerun your quick checks, and restart only the 10x counts the change touches.
+Hand off only on FINAL: your core files must match CORE-READY-3.2, and your report gives the kit sha you built from.
+If docs-v32/flutter_litert/ is not there yet, do everything else first; the docs are your last step.
 - README.md: which packages ship which core, and the v3.2 status.
 - SPEC-V3.md: the behaviour (4 modes: bundled auto default via `dart run <pkg>:download_models`, bundled chosen,
   runtime download, mixed; plus custom; sha256-verified cache, ordered hosts with retries/backoff, overall progress,

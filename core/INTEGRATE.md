@@ -339,7 +339,7 @@ rewritten).
   branch, every job using the stand-in (5 on the new image, 15 on the old one with `unzip`
   removed).
 - The targeted workflow animal used for its 1x and 10x counts (new tests only, all six
-  platforms) is in `ci/mlload-v3-targeted.yml` here: copy it to your throwaway branch, rename
+  platforms) is in `ci/mlload-v3.2-targeted.yml` here (v3.2: with the wasm unit step and the TMPDIR-based iOS folder check; `ci/mlload-v3-targeted.yml` is the older v3 one): copy it to your throwaway branch, rename
   `animal_detection`, the trigger branch and the model count, and delete the other workflows
   on that branch only. Its matrices run `rep: [1]` for the 1x and `rep: [1, ..., 10]` for the
   10x. A commit message containing `[only +macos+ +ios+]` (any job ids, each between `+`) runs
@@ -589,7 +589,7 @@ exports `ModelFetcher` and `ModelFetchResponse`. Everything else is unchanged. A
 2. `pubspec.yaml`: remove `crypto`, `http` and `path_provider` from `dependencies:` unless the
    package's OWN code (outside `lib/src/model_loading/`) imports them: `grep -rn
    "package:crypto\|package:http\|package:path_provider" lib bin`. Keep `web: ^1.1.1`. Bump the
-   version.
+   version. gen_wrapper prints a `warning:` line (stderr) while any of the three is still there.
 3. `example/pubspec.yaml`: remove the `crypto` and `http` dev_dependencies. KEEP or ADD
    `path_provider` as a dependency (the integration test compares the core's folder with it; in
    animal the example also uses it). `test_harness/model_loading_web/pubspec.yaml`: remove the
@@ -644,7 +644,14 @@ v3.1 added nothing for packages whose files are all their own, so v3 -> v3.2 is 
 
 The 'app folder' group passed on every runner: Android API 34 (systemTemp
 `/data/user/0/<app>/code_cache`, core == path_provider `/data/user/0/<app>/files`), iOS
-(core == path_provider), macOS (core == path_provider, bundle id read from the built XML
+(core == path_provider `<simulator>/data/Containers/Data/Application/<id>/Library/Application
+Support`, found from systemTemp `<same container>/tmp`), macOS (core == path_provider, bundle id read from the built XML
 Info.plist), Windows (`C:\Users\runneradmin\AppData\Local\animal_detection_example`,
 path_provider `...\AppData\Roaming\com.example\animal_detection_example`) and Linux
 (`/home/runner/.local/share/animal_detection_example`, the same as path_provider there).
+
+The first iOS 1x run failed every download-mode test: the first core read `$HOME`, and
+`Platform.environment` is EMPTY in an iOS app (the Dart VM returns no variables on iOS:
+runtime/bin/platform_macos.cc). The fix derives the folder from `Directory.systemTemp`
+(`<container>/tmp`, from TMPDIR, which iOS sets for every app). Any package that reads an
+environment variable on iOS has the same problem; the shared core no longer does.
