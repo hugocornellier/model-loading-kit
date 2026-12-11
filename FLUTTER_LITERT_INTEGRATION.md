@@ -1,10 +1,23 @@
-# flutter_litert 4.4.0: model loading (core v3.2)
+# flutter_litert 4.5.0: model loading (core v3.2)
 
 These are your complete instructions. They replace any earlier model-loading instructions (the v3 and v3.1 ones).
-If you already have a 4.4.0 branch from those, update it to match this file; otherwise start from flutter_litert main.
+
+## Plan (Hugo, 2026-12-11)
+- flutter_litert 4.4.0 ships as its current CL is (branch `ci/4.4.0-combined` on the hcornellier fork), with the
+  pure-Dart `model_loading_manifest.dart` library it already has. Do not change that CL or that branch.
+- This work is the follow-up CL, flutter_litert 4.5.0, built on top of 4.4.0 (start from 4.4.0 as landed on main;
+  until it has landed, from `ci/4.4.0-combined`, and rebase when it lands).
+- Meanwhile the 7 detection packages ship .0.1 releases that depend on flutter_litert ^4.4.0 but still carry their
+  own copy of core v3.2 (no crypto, http or path_provider). Their .0.2 releases move to flutter_litert ^4.5.0 and
+  import the core from it. Your migration proof (below) is that .0.2 step.
+- Everything 4.4.0 makes public stays, unchanged in meaning: the `model_loading_manifest.dart` library and every name
+  it exports, including `enabledValues`, `isEnabledFor`, `modelLoadingCoreVersion`, `modelLoadingCoreMajor`,
+  `modelLoadingCoreMinor` and `isModelLoadingCoreCompatible`. Additions only (core v3.2 adds `bundledDirectory`,
+  `bundledDirectoryOf`, `bundledDirectories`, the loader, the cache and `ModelFetcher`). Bump the core minor version
+  so a wrapper generated for v3.2 can tell 4.4.0 from 4.5.0.
 
 ## Task
-Add the shared model-loading core ("core v3.2") to flutter_litert 4.4.0 as a public, package-agnostic library, so that
+Add the shared model-loading core ("core v3.2") to flutter_litert 4.5.0 as a public, package-agnostic library, so that
 the 7 detection packages (face_detection_tflite, pose_detection, hand_detection, object_detection, animal_detection,
 cat_detection, dog_detection) can later drop their copied core and import it from flutter_litert with NO change to app
 code. Do the flutter_litert side and prove the migration path; do not change the 7 packages.
@@ -106,7 +119,7 @@ If docs-v32/flutter_litert/ is not there yet, do everything else first; the docs
   - README: replace any earlier model-loading section with docs-v32/flutter_litert/README-model-loading.md from this
     kit (adjust only what your implementation proves different, e.g. the `enabled_values` gate, and list each change);
   - MIGRATING_MODEL_LOADING.md at the repo root: docs-v32/flutter_litert/MIGRATING_MODEL_LOADING.md, same rule;
-  - a CHANGELOG 4.4.0 entry (if 4.4.0 is already taken by other work when you land, use 4.5.0; say which).
+  - a CHANGELOG 4.5.0 entry.
 - A report covering:
   - the kit sha you built from;
   - the public API as built (exact signatures) and any difference from core v3.2, with the reason;
