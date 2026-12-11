@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a package's model loading (v3) from the shared core.
+"""Generate a package's model loading (v3.2) from the shared core.
 
 Writes, under the package root given by --out:
 
@@ -58,6 +58,7 @@ DESCRIPTIONS = os.path.join(HERE, 'descriptions')
 
 # Copied byte-identical into every package; never edited there.
 CORE_FILES = [
+    'model_app_folder.dart',
     'model_cache.dart',
     'model_cache_io.dart',
     'model_cache_stub.dart',
@@ -65,19 +66,26 @@ CORE_FILES = [
     'model_cli.dart',
     'model_errors.dart',
     'model_fetch.dart',
+    'model_http.dart',
+    'model_http_io.dart',
+    'model_http_stub.dart',
+    'model_http_web.dart',
     'model_loading_core.dart',
     'model_manifest.dart',
     'model_progress.dart',
     'model_provider.dart',
+    'model_sha256.dart',
     'model_usage_scanner.dart',
 ]
 # Shared tests; only the package name is substituted in their imports.
 CORE_TEST_FILES = [
+    'model_app_folder_test.dart',
     'model_cache_io_test.dart',
     'model_cache_web_test.dart',
     'model_cli_test.dart',
     'model_errors_test.dart',
     'model_provider_test.dart',
+    'model_sha256_test.dart',
     'model_usage_scanner_test.dart',
     'test_cache_directory_io.dart',
     'test_cache_directory_web.dart',

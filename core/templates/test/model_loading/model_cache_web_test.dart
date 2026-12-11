@@ -6,8 +6,6 @@ import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:__PACKAGE__/src/model_loading/core/model_cache_web.dart';
 import 'package:__PACKAGE__/src/model_loading/core/model_loading_core.dart';
 import 'package:web/web.dart' as web;
@@ -111,14 +109,14 @@ void main() {
     ModelProvider.debugRetryDelay = const Duration(milliseconds: 1);
     var requests = 0;
     final online = TestModels.download(
-      httpClient: MockClient((r) async {
+      fetcher: FakeFetcher((r) async {
         requests++;
-        return http.Response.bytes(testFiles['a.tflite']!, 200);
+        return fakeResponse(testFiles['a.tflite']!, 200);
       }),
     );
     expect(await online.load('a.tflite'), testFiles['a.tflite']);
     final offline = TestModels.download(
-      httpClient: MockClient((r) async => fail('Unexpected request')),
+      fetcher: FakeFetcher((r) async => fail('Unexpected request')),
     );
     expect(await offline.isAvailable('a.tflite'), isTrue);
     expect(await offline.load('a.tflite'), testFiles['a.tflite']);

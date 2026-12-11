@@ -69,6 +69,10 @@ class ModelCache {
     }
   }
 
+  /// Null: the web cache has no folder (it is the Cache Storage cache
+  /// `<packageName>-<releaseTag>`).
+  Future<String?> directoryPath() async => null;
+
   /// Removes every file from the cache.
   Future<void> clear() async {
     _memory.clear();

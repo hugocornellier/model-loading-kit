@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:__PACKAGE__/src/model_loading/core/model_cache.dart';
 import 'package:__PACKAGE__/src/model_loading/core/model_loading_core.dart';
 
@@ -36,35 +34,35 @@ void main() {
 
   /// Serves every test file from any host, unless [status] or [body] says
   /// otherwise for a URL prefix.
-  http.Client serving({
+  ModelFetcher serving({
     Map<String, int> status = const {},
     Map<String, Uint8List> body = const {},
-  }) => MockClient((r) async {
-    requests.add(r.url);
-    final url = r.url.toString();
+  }) => FakeFetcher((r) async {
+    requests.add(r);
+    final url = r.toString();
     for (final MapEntry(key: prefix, value: code) in status.entries) {
-      if (url.startsWith(prefix)) return http.Response('error $code', code);
+      if (url.startsWith(prefix)) return fakeResponse(const [], code);
     }
     for (final MapEntry(key: prefix, value: bytes) in body.entries) {
-      if (url.startsWith(prefix)) return http.Response.bytes(bytes, 200);
+      if (url.startsWith(prefix)) return fakeResponse(bytes, 200);
     }
-    final bytes = testFiles[r.url.pathSegments.last];
+    final bytes = testFiles[r.pathSegments.last];
     return bytes == null
-        ? http.Response('missing', 404)
-        : http.Response.bytes(bytes, 200);
+        ? fakeResponse(const [], 404)
+        : fakeResponse(bytes, 200);
   });
 
-  /// A client that fails the test if it is used.
-  http.Client noNetwork() =>
-      MockClient((r) async => fail('Unexpected request to ${r.url}'));
+  /// A fetcher that fails the test if it is used.
+  ModelFetcher noNetwork() =>
+      FakeFetcher((r) async => fail('Unexpected request to $r'));
 
   TestModels download({
-    http.Client? client,
+    ModelFetcher? fetcher,
     List<String>? hosts,
     Set<String>? allowedModels,
     Duration timeout = const Duration(seconds: 30),
   }) => TestModels.download(
-    httpClient: client ?? serving(),
+    fetcher: fetcher ?? serving(),
     hosts: hosts,
     allowedModels: allowedModels,
     cacheDirectory: cacheDirectory,
@@ -299,7 +297,7 @@ void main() {
     test('bundledThenDownload: both folders, then the network', () async {
       final models = TestModels.bundledThenDownload(
         bundle: MapAssetBundle({}),
-        httpClient: serving(status: {'https://': 503}),
+        fetcher: serving(status: {'https://': 503}),
         cacheDirectory: cacheDirectory,
       );
       await expectLater(
@@ -315,14 +313,14 @@ void main() {
         bundle: MapAssetBundle({
           'assets/pkg_other/models/other.tflite': ownerCopy,
         }),
-        httpClient: noNetwork(),
+        fetcher: noNetwork(),
         cacheDirectory: cacheDirectory,
       );
       expect(await bundled.load('other.tflite'), ownerCopy);
       final excluded = TestModels.bundledThenDownload(
         bundle: MapAssetBundle({}),
         allowedModels: const {},
-        httpClient: noNetwork(),
+        fetcher: noNetwork(),
         cacheDirectory: cacheDirectory,
       );
       try {
@@ -351,7 +349,7 @@ void main() {
       // and the other way round.
       final owner = OtherModels.download(
         cacheDirectory: cacheDirectory,
-        httpClient: noNetwork(),
+        fetcher: noNetwork(),
       );
       expect(await owner.isAvailable('other.tflite'), isTrue);
       expect(await owner.load('other.tflite'), ownerCopy);
@@ -359,10 +357,10 @@ void main() {
       expect(await mine.isAvailable('other.tflite'), isFalse);
       final ownerOnline = OtherModels.download(
         cacheDirectory: cacheDirectory,
-        httpClient: serving(),
+        fetcher: serving(),
       );
       expect(await ownerOnline.load('other.tflite'), ownerCopy);
-      final mineOffline = download(client: noNetwork());
+      final mineOffline = download(fetcher: noNetwork());
       expect(await mineOffline.load('other.tflite'), ownerCopy);
       expect(requests, hasLength(2));
       await ownerOnline.clearCache();
@@ -374,7 +372,7 @@ void main() {
       final models = download();
       expect(await models.load('a.tflite'), testFiles['a.tflite']);
       expect(requests, [Uri.parse(github('a.tflite'))]);
-      final offline = download(client: noNetwork());
+      final offline = download(fetcher: noNetwork());
       expect(await offline.isAvailable('a.tflite'), isTrue);
       expect(await offline.missing(['a.tflite', 'b.tflite']), ['b.tflite']);
       expect(await offline.load('a.tflite'), testFiles['a.tflite']);
@@ -411,7 +409,7 @@ void main() {
 
       final again = <ModelDownloadProgress>[];
       await download(
-        client: noNetwork(),
+        fetcher: noNetwork(),
       ).download(['a.tflite'], onProgress: again.add);
       expect(again.single.fraction, 1.0);
       expect(again.single.fileCount, 0);
@@ -419,7 +417,7 @@ void main() {
 
     test('a 503 is retried, then the next host serves the file', () async {
       final models = download(
-        client: serving(status: {githubA: 503, rawA: 503}),
+        fetcher: serving(status: {githubA: 503, rawA: 503}),
       );
       expect(await models.load('b.tflite'), testFiles['b.tflite']);
       expect(requests.map((u) => '$u'), [
@@ -433,7 +431,7 @@ void main() {
     for (final code in [403, 404]) {
       test('a $code moves to the next host at once', () async {
         final models = download(
-          client: serving(status: {githubA: code, rawA: code}),
+          fetcher: serving(status: {githubA: code, rawA: code}),
         );
         expect(await models.load('a.tflite'), testFiles['a.tflite']);
         expect(requests.map((u) => '$u'), [github('a.tflite'), hf('a.tflite')]);
@@ -445,7 +443,7 @@ void main() {
       () async {
         final wrong = Uint8List.fromList(List.filled(4096, 1));
         final models = download(
-          client: serving(body: {githubA: wrong, rawA: wrong, hfA: wrong}),
+          fetcher: serving(body: {githubA: wrong, rawA: wrong, hfA: wrong}),
         );
         await expectLater(
           models.load('a.tflite'),
@@ -462,9 +460,9 @@ void main() {
 
     test('unreachable hosts: offline, with the platform fix', () async {
       final models = download(
-        client: MockClient((r) async {
-          requests.add(r.url);
-          throw http.ClientException('Connection refused', r.url);
+        fetcher: FakeFetcher((r) async {
+          requests.add(r);
+          throw FakeNetworkException('Connection refused', r);
         }),
       );
       await expectLater(
@@ -479,7 +477,7 @@ void main() {
 
     test('a host that never answers: timeout', () async {
       final models = download(
-        client: MockClient((r) => Completer<http.Response>().future),
+        fetcher: FakeFetcher((r) => Completer<ModelFetchResponse>().future),
         timeout: const Duration(milliseconds: 20),
       );
       await expectLater(
@@ -488,8 +486,74 @@ void main() {
       );
     });
 
+    test('a body that stalls mid-way: timeout', () async {
+      final models = download(
+        fetcher: FakeFetcher((r) async {
+          requests.add(r);
+          final controller = StreamController<List<int>>();
+          controller.add(testFiles['gh_only.tflite']!.sublist(0, 10));
+          return ModelFetchResponse(statusCode: 200, body: controller.stream);
+        }),
+        timeout: const Duration(milliseconds: 20),
+      );
+      await expectLater(
+        models.load('gh_only.tflite'),
+        failsWith(ModelErrorReason.timeout, message: 'GitHub 3x timeout'),
+      );
+      expect(requests, hasLength(3));
+    });
+
+    test('a body that breaks off: offline, retried', () async {
+      var calls = 0;
+      final models = download(
+        fetcher: FakeFetcher((r) async {
+          requests.add(r);
+          calls++;
+          final bytes = testFiles['gh_only.tflite']!;
+          if (calls > 1) return fakeResponse(bytes, 200);
+          return ModelFetchResponse(
+            statusCode: 200,
+            body: Stream.fromFutures([
+              Future.value(bytes.sublist(0, 10)),
+              Future.error(const FakeNetworkException('reset', null)),
+            ]),
+          );
+        }),
+      );
+      expect(await models.load('gh_only.tflite'), testFiles['gh_only.tflite']);
+      expect(requests, hasLength(2));
+    });
+
+    test('progress follows the chunks of the body', () async {
+      final models = download(
+        fetcher: FakeFetcher((r) async {
+          requests.add(r);
+          return fakeResponse(
+            testFiles[r.pathSegments.last]!,
+            200,
+            chunkSize: 512,
+          );
+        }),
+      );
+      final events = <ModelDownloadProgress>[];
+      await models.download(['a.tflite'], onProgress: events.add);
+      // 4096 bytes in 512-byte chunks, then the final event.
+      expect(events.map((e) => e.fileBytes), [
+        for (var i = 1; i <= 8; i++) i * 512,
+        4096,
+      ]);
+      expect(events.last.fraction, 1.0);
+    });
+
+    test('debugCacheDirectory: the folder of the cache', () async {
+      final models = download();
+      final folder = await models.debugCacheDirectory('a.tflite');
+      expect(folder, cacheDirectory);
+      expect(await TestModels.bundled().debugCacheDirectory('a.tflite'), isNull);
+    });
+
     test('404 everywhere: notFound', () async {
-      final models = download(client: serving(status: {'https://': 404}));
+      final models = download(fetcher: serving(status: {'https://': 404}));
       await expectLater(
         models.load('a.tflite'),
         failsWith(
@@ -500,7 +564,7 @@ void main() {
     });
 
     test('allowedModels: anything else is notAllowed, no network', () async {
-      final models = download(client: noNetwork(), allowedModels: {'a.tflite'});
+      final models = download(fetcher: noNetwork(), allowedModels: {'a.tflite'});
       await expectLater(
         models.load('b.tflite'),
         failsWith(ModelErrorReason.notAllowed, message: 'allowedModels'),
@@ -583,7 +647,7 @@ void main() {
     });
 
     test('no configured host carries the file: notFound', () async {
-      final models = download(client: noNetwork(), hosts: [hfA]);
+      final models = download(fetcher: noNetwork(), hosts: [hfA]);
       await expectLater(
         models.load('gh_only.tflite'),
         failsWith(ModelErrorReason.notFound, message: 'hosts'),
@@ -592,12 +656,12 @@ void main() {
 
     test('first host unreachable, then the second serves it', () async {
       final models = download(
-        client: MockClient((r) async {
-          requests.add(r.url);
-          if (r.url.host == 'down.example') {
-            throw http.ClientException('Connection refused', r.url);
+        fetcher: FakeFetcher((r) async {
+          requests.add(r);
+          if (r.host == 'down.example') {
+            throw FakeNetworkException('Connection refused', r);
           }
-          return http.Response.bytes(testFiles[r.url.pathSegments.last]!, 200);
+          return fakeResponse(testFiles[r.pathSegments.last]!, 200);
         }),
         hosts: ['https://down.example/m', hfA],
       );
@@ -612,7 +676,7 @@ void main() {
 
     test('wrong bytes from a custom host: checksumMismatch', () async {
       final models = download(
-        client: serving(
+        fetcher: serving(
           body: {
             'https://evil.example': Uint8List.fromList([1, 2, 3]),
           },
@@ -636,7 +700,7 @@ void main() {
           'assets/pkg_a/models/a.tflite': testFiles['a.tflite']!,
         }),
         allowedModels: {'b.tflite'},
-        httpClient: serving(),
+        fetcher: serving(),
         cacheDirectory: cacheDirectory,
       );
       expect(await models.missing(['a.tflite', 'b.tflite']), ['b.tflite']);
@@ -665,7 +729,7 @@ void main() {
     test('the summary starts with the missing bundle', () async {
       final models = TestModels.bundledThenDownload(
         bundle: MapAssetBundle({}),
-        httpClient: serving(status: {'https://': 503}),
+        fetcher: serving(status: {'https://': 503}),
         cacheDirectory: cacheDirectory,
       );
       await expectLater(
@@ -702,7 +766,7 @@ void main() {
     final unwritable = await createUnwritableCacheDirectory();
     if (unwritable == null) return; // The web cache falls back to memory.
     final models = TestModels.download(
-      httpClient: serving(),
+      fetcher: serving(),
       cacheDirectory: unwritable,
     );
     await expectLater(

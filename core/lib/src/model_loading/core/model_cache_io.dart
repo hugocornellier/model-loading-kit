@@ -2,12 +2,14 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:path_provider/path_provider.dart';
+import 'model_app_folder.dart';
 
 /// File-system model cache for Android, iOS, macOS, Linux and Windows.
 ///
 /// Files live in [directory] when given, otherwise in
-/// `<application support directory>/<packageName>/<releaseTag>/`.
+/// `<app folder>/<packageName>/<releaseTag>/`, where the app folder is the
+/// one [resolveModelAppFolder] finds (on Android and iOS, the folder
+/// `path_provider`'s `getApplicationSupportDirectory()` returns).
 class ModelCache {
   /// Creates a cache. Nothing touches the disk until the first operation.
   ModelCache({
@@ -79,6 +81,9 @@ class ModelCache {
     }
   }
 
+  /// The folder the files are stored in.
+  Future<String> directoryPath() async => (await _resolveDirectory()).path;
+
   Future<File> _file(String fileName) async => File(
     '${(await _resolveDirectory()).path}${Platform.pathSeparator}$fileName',
   );
@@ -88,10 +93,30 @@ class ModelCache {
   Future<Directory> _createDirectory() async {
     final custom = _customDirectory;
     if (custom != null) return Directory(custom);
-    final support = await getApplicationSupportDirectory();
+    final folder = appFolder();
+    final note = folder.note;
+    if (note != null && _reported.add(note)) {
+      // A fallback folder: say so once, in the app's log.
+      // ignore: avoid_print
+      print('Model cache: ${folder.path} is used because $note.');
+    }
     final separator = Platform.pathSeparator;
     return Directory(
-      '${support.path}$separator$packageName$separator$releaseTag',
+      '${folder.path}$separator$packageName$separator$releaseTag',
     );
   }
+
+  static final Set<String> _reported = {};
+
+  /// The app folder of this device (see [resolveModelAppFolder]).
+  static ModelAppFolder appFolder() => resolveModelAppFolder(
+    operatingSystem: Platform.operatingSystem,
+    environment: Platform.environment,
+    systemTemp: Directory.systemTemp.path,
+    executable: Platform.resolvedExecutable,
+    readText: (path) {
+      final file = File(path);
+      return file.existsSync() ? file.readAsStringSync() : null;
+    },
+  );
 }
