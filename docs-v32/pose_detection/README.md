@@ -405,7 +405,7 @@ final detector = await PoseDetector.create(models: models);
 
 final cached = await models.isAvailable('pose_landmark_heavy.tflite');
 await models.remove('pose_landmark_heavy.tflite'); // one cached file
-await models.clearCache(); // every cached file of this package
+await models.clearCache(); // this package's own cached model files only
 ```
 
 | Member | What it does |
@@ -415,7 +415,7 @@ await models.clearCache(); // every cached file of this package
 | `models.download(files, onProgress: ...)` | Downloads and caches the missing files, without loading them into a detector. Every file is checked first: with `PoseModels.bundled()` a missing file fails with `notBundled`, and a file not in `allowedModels` fails with `notAllowed`, before anything is downloaded. |
 | `models.isAvailable(file)` | Whether `file` can be loaded without the network: bundled, or cached with the right SHA-256 (a cached copy with a wrong SHA-256 is deleted). Always true for `PoseModels.custom()`. |
 | `models.remove(file)` | Deletes the cached copy of `file`. Does nothing for `PoseModels.bundled()` and `PoseModels.custom()`; bundled files are never removed. |
-| `models.clearCache()` | Deletes every cached file of this package. Does nothing for `PoseModels.bundled()` and `PoseModels.custom()`. |
+| `models.clearCache()` | Deletes the cached copies of this package's own model files, and partial downloads of them. Nothing else is ever deleted (another file in a `cacheDirectory:` folder stays). Does nothing for `PoseModels.bundled()` and `PoseModels.custom()`. |
 | `models.load(file)` | The bytes of `file`, from wherever this provider gets them. Detectors call it; you rarely need to. |
 | `PoseModels.files` | Every model file of the package (`ModelFile`: `name`, `sizeBytes`, `sha256`, `description`, ...). |
 | `PoseModels.defaultHosts` | The default hosts for the current platform (see [hosts](#hosts)). |
@@ -454,7 +454,8 @@ Downloaded files are stored in `<app folder>/<package>/<release tag>/`, here
 
 - `cacheDirectory:` wins over all of these on native platforms: every
   downloaded file then goes straight into that folder, with no subfolders.
-  Give it a folder of its own: `clearCache()` deletes every file in it.
+  It can be any folder of the app: `clearCache()` deletes only this package's
+  own model files there (and partial downloads of them), never another file.
 - On Android, if the app's folder cannot be found, files go to a folder under
   the temporary folder, and the app's log says so once.
 - On the web, if Cache Storage is not available (an insecure origin, some

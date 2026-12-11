@@ -16,6 +16,9 @@
   `face_detection_tflite/models-v2`. Files cached by 7.0.0 there are downloaded
   once more; the old folder is left on disk.
 * Download progress now updates while each file arrives on the web too.
+* `clearCache()` now removes only the package's own model files (before, it
+  removed every file in the cache folder, including a folder passed as
+  `cacheDirectory`).
 * The README documents every model loading option: the `download_models`
   flags and how `--auto` decides, every `FaceModels.download()` option, the cache
   folder on each platform, every error reason with what to do, and the

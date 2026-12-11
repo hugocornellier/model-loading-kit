@@ -16,6 +16,10 @@
   `dog_detection/models-v1`. Files cached by 5.0.0 there are downloaded
   once more; the old folder is left on disk.
 * Download progress now updates while each file arrives on the web too.
+* `clearCache()` now removes only the package's own model files (before, it
+  removed every file in the cache folder, including a folder passed as
+  `cacheDirectory`). The animal_detection files it uses are left alone too;
+  `remove(file)` deletes one.
 * Requires animal_detection 5.0.1, which makes the same changes. The
   animal_detection files are cached in `animal_detection/models-v1`, the
   folder animal_detection uses, so the two packages still share them.

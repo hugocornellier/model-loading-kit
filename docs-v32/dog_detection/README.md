@@ -404,7 +404,7 @@ await detector.initialize(models: models);
 
 final cached = await models.isAvailable('superanimal_hrnet_w32_float16.tflite');
 await models.remove('superanimal_hrnet_w32_float16.tflite'); // one cached file
-await models.clearCache(); // every cached file of this package
+await models.clearCache(); // this package's own cached model files only
 ```
 
 | Member | What it does |
@@ -414,7 +414,7 @@ await models.clearCache(); // every cached file of this package
 | `models.download(files, onProgress: ...)` | Downloads and caches the missing files, without loading them into a detector. Every file is checked first: with `DogModels.bundled()` a missing file fails with `notBundled`, and a file not in `allowedModels` fails with `notAllowed`, before anything is downloaded. |
 | `models.isAvailable(file)` | Whether `file` can be loaded without the network: bundled, or cached with the right SHA-256 (a cached copy with a wrong SHA-256 is deleted). Always true for `DogModels.custom()`. |
 | `models.remove(file)` | Deletes the cached copy of `file`. Does nothing for `DogModels.bundled()` and `DogModels.custom()`; bundled files are never removed. |
-| `models.clearCache()` | Deletes every cached file of this package, including the animal_detection files it uses (in the shared animal_detection cache, which `AnimalModels` and the other package see too). Does nothing for `DogModels.bundled()` and `DogModels.custom()`. |
+| `models.clearCache()` | Deletes the cached copies of this package's own model files, and partial downloads of them. The animal_detection files it uses stay in the shared animal_detection cache (`AnimalModels` and the other package may still use them; `models.remove(file)` deletes one). Nothing else is ever deleted (another file in a `cacheDirectory:` folder stays). Does nothing for `DogModels.bundled()` and `DogModels.custom()`. |
 | `models.load(file)` | The bytes of `file`, from wherever this provider gets them. Detectors call it; you rarely need to. |
 | `DogModels.files` | Every model file of the package (`ModelFile`: `name`, `sizeBytes`, `sha256`, `description`, ...). |
 | `DogModels.defaultHosts` | The default hosts for the current platform (see [hosts](#hosts)). |
@@ -453,7 +453,8 @@ Downloaded files are stored in `<app folder>/<package>/<release tag>/`, here
 
 - `cacheDirectory:` wins over all of these on native platforms: every
   downloaded file then goes straight into that folder, with no subfolders.
-  Give it a folder of its own: `clearCache()` deletes every file in it.
+  It can be any folder of the app: `clearCache()` deletes only this package's
+  own model files there (and partial downloads of them), never another file.
 - On Android, if the app's folder cannot be found, files go to a folder under
   the temporary folder, and the app's log says so once.
 - On the web, if Cache Storage is not available (an insecure origin, some
@@ -569,8 +570,9 @@ animal_detection bundles and downloads them only once:
   every file from that one folder.
 - Runtime downloads (C and D) are cached per owner package: an animal file
   downloaded by `DogModels.download()` is the one `CatModels.download()` and
-  `AnimalModels.download()` find, and `remove` or `clearCache` on one is seen
-  by the others.
+  `AnimalModels.download()` find, and `remove` on one is seen by the
+  others. `clearCache()` leaves these animal files alone (it deletes only
+  this package's own files).
 - A `cacheDirectory:` is the exception: every file of that provider,
   dog and animal files alike, goes into that one folder, and only that
   provider finds them there.

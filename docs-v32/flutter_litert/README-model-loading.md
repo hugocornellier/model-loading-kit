@@ -421,7 +421,7 @@ The methods, the same in every mode:
 | `missing(files)` | The files that are neither bundled nor cached. Never uses the network. Always empty for custom. |
 | `download(files, {onProgress})` | Downloads and caches the missing files without loading them. With `bundled`, a missing file fails with `notBundled`; a file not in `allowedModels` fails with `notAllowed`; both before anything is downloaded. |
 | `isAvailable(file)` | Bundled, or cached with the right SHA-256 (a bad cached copy is deleted). Always true for custom. |
-| `remove(file)`, `clearCache()` | Delete one cached file, or every cached file of the package's files (including files of another package it uses, in that package's cache). They do nothing for `bundled` and custom. |
+| `remove(file)`, `clearCache()` | Delete one cached file (any file of the manifest), or the cached copies of the package's own files and partial downloads of them. `clearCache()` deletes nothing else: not another file in a `cacheDirectory:` folder, not the files of another package it uses (that package and the app may still need them). They do nothing for `bundled` and custom. |
 | `sourcesFor(file)` | The URLs that would be tried for `file`, in order (none for `bundled` and custom). |
 | `MyModels.files`, `MyModels.defaultHosts` | The manifest's files, and the default hosts on this platform. |
 
@@ -539,8 +539,9 @@ is:
 | Web | Cache Storage, in a cache named `<package>-<version>`; in memory for the page's lifetime when Cache Storage is not available or full. |
 
 `cacheDirectory:` wins on native platforms: every file goes straight into it,
-with no subfolders, and `clearCache()` deletes every file in it, so it must be
-a folder of its own. Writes go to a temporary name and are then renamed. A
+with no subfolders. It can be any folder of the app: `clearCache()` deletes
+only the package's own model files there (and partial downloads of them),
+never another file. Writes go to a temporary name and are then renamed. A
 folder that cannot be found or written (for example `LOCALAPPDATA` or `HOME`
 not set) gives `cacheWriteFailed`.
 
@@ -600,8 +601,8 @@ use four files of animal_detection). In the usage JSON:
   SHA-256 is skipped, whichever package's command put it there. The
   unused-file note never names a file in another package's folder.
 - The download cache is the owner's (`<app folder>/animal_detection/...`), so
-  a file downloaded through one package is found by the others; `remove` and
-  `clearCache` act on it too.
+  a file downloaded through one package is found by the others; `remove` acts
+  on it too, but only the owner's `clearCache` deletes it.
 - `defaultHosts` lists only the package's own hosts; a default host in
   `hosts` still reaches the owner's host of the same kind.
 

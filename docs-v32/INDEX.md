@@ -81,10 +81,12 @@ manifests.
 | `progress: one event with fileCount 0` | `model_provider.dart:223` |
 | `ModelProvider.isAvailable` | `model_provider.dart:264` |
 | `ModelProvider.remove` | `model_provider.dart:274` |
-| `ModelProvider.clearCache` | `model_provider.dart:282` |
+| `ModelProvider.clearCache` (own files only) | `model_provider.dart:288` |
+| `clearCache: only the named files and their .part leftovers (native)` | `model_cache_io.dart:76` |
+| `clearCache: only the named entries (web)` | `model_cache_web.dart:79` |
 | `ModelProvider.debugRetryDelay` | `model_provider.dart:116` |
-| `ModelProvider.debugCacheDirectory` | `model_provider.dart:294` |
-| `allowedModels ArgumentError` | `model_provider.dart:581` |
+| `ModelProvider.debugCacheDirectory` | `model_provider.dart:303` |
+| `allowedModels ArgumentError` | `model_provider.dart:590` |
 | `ModelErrorReason` | `model_errors.dart:8` |
 | `notBundled` | `model_errors.dart:10` |
 | `notAllowed` | `model_errors.dart:14` |
