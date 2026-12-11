@@ -546,7 +546,9 @@ does.
 - `model_app_folder.dart` (new): `resolveModelAppFolder(...)`, pure Dart (no `dart:io`, every
   input a parameter). `cacheDirectory:` always wins; otherwise:
 
-      iOS      $HOME/Library/Application Support                       == path_provider
+      iOS      <container>/Library/Application Support                 == path_provider
+               (<container>/tmp is Directory.systemTemp, from TMPDIR; Platform.environment
+               is always EMPTY on iOS, so $HOME is only a fallback for injected values)
       Android  /data/user/<n>/<app>/files or /data/data/<app>/files,  == path_provider
                from Directory.systemTemp (Flutter's code_cache); anything else: a folder
                under systemTemp, and a one-time note printed

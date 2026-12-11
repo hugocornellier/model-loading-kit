@@ -37,7 +37,11 @@ class ModelAppFolderException implements Exception {
 /// Finds the app's data folder, the one `path_provider`'s
 /// `getApplicationSupportDirectory()` returns on Android and iOS:
 ///
-/// - iOS: `$HOME/Library/Application Support`.
+/// - iOS: `<app container>/Library/Application Support`, the container
+///   being the parent of [systemTemp] (`<container>/tmp`, from `TMPDIR`):
+///   `Platform.environment` is always empty on iOS, so `$HOME` is used only
+///   when [systemTemp] is not in that layout. A leading `/private` before
+///   `/var/` is dropped, as `NSSearchPathForDirectoriesInDomains` does.
 /// - Android: the `files` folder next to [systemTemp] (Flutter's
 ///   `code_cache`), when [systemTemp] is in `/data/user/<n>/<package>/` or
 ///   `/data/data/<package>/`; otherwise a folder under [systemTemp], with a
@@ -52,7 +56,7 @@ class ModelAppFolderException implements Exception {
 /// [operatingSystem] is `Platform.operatingSystem`, [environment]
 /// `Platform.environment`, [systemTemp] `Directory.systemTemp.path`,
 /// [executable] `Platform.resolvedExecutable`. Throws a
-/// [ModelAppFolderException] when a needed variable is missing.
+/// [ModelAppFolderException] when a needed variable or folder is missing.
 ModelAppFolder resolveModelAppFolder({
   required String operatingSystem,
   required Map<String, String> environment,
@@ -74,7 +78,19 @@ ModelAppFolder resolveModelAppFolder({
 
   switch (operatingSystem) {
     case 'ios':
-      return ModelAppFolder('${need('HOME')}/Library/Application Support');
+      final container = _iosContainer(_trimEnd(systemTemp));
+      if (container != null) {
+        return ModelAppFolder('$container/Library/Application Support');
+      }
+      final home = environment['HOME'];
+      if (home == null || home.isEmpty) {
+        throw ModelAppFolderException(
+          'The default model cache folder cannot be found on ios: the '
+          'temporary folder $systemTemp is not <app container>/tmp and \$HOME '
+          'is not set. Pass a writable folder as cacheDirectory:.',
+        );
+      }
+      return ModelAppFolder('${_trimEnd(home)}/Library/Application Support');
     case 'android':
       return _android(_trimEnd(systemTemp));
     case 'macos':
@@ -99,6 +115,17 @@ ModelAppFolder resolveModelAppFolder({
             'the temporary folder $temp',
       );
   }
+}
+
+/// The app container holding [systemTemp] (`<container>/tmp`), or null.
+String? _iosContainer(String systemTemp) {
+  if (!systemTemp.endsWith('/tmp')) return null;
+  var container = systemTemp.substring(0, systemTemp.length - 4);
+  if (container.isEmpty || container == '/private') return null;
+  if (container.startsWith('/private/var/')) {
+    container = container.substring('/private'.length);
+  }
+  return container;
 }
 
 final RegExp _androidAppDir = RegExp(

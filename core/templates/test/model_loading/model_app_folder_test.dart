@@ -20,23 +20,50 @@ void main() {
   );
 
   group('iOS', () {
-    test(r'$HOME/Library/Application Support', () {
-      const home = '/var/mobile/Containers/Data/Application/1F2E-AB';
-      final folder = resolve('ios', env: {'HOME': home});
-      expect(folder.path, '$home/Library/Application Support');
+    const sim =
+        '/Users/me/Library/Developer/CoreSimulator/Devices/D1/data/'
+        'Containers/Data/Application/1F2E-AB';
+    test('<container>/Library/Application Support, from TMPDIR', () {
+      // Platform.environment is empty on iOS: only systemTemp is known.
+      final folder = resolve('ios', temp: '$sim/tmp');
+      expect(folder.path, '$sim/Library/Application Support');
       expect(folder.note, isNull);
-    });
-
-    test('a trailing slash on HOME is dropped', () {
       expect(
-        resolve('ios', env: {'HOME': '/h/'}).path,
-        '/h/Library/Application Support',
+        resolve('ios', temp: '$sim/tmp/').path,
+        '$sim/Library/Application Support',
       );
     });
 
-    test('no HOME: an exception naming cacheDirectory:', () {
+    test('a device container: /private/var is /var, as path_provider has', () {
       expect(
-        () => resolve('ios'),
+        resolve(
+          'ios',
+          temp: '/private/var/mobile/Containers/Data/Application/A-1/tmp',
+        ).path,
+        '/var/mobile/Containers/Data/Application/A-1/Library/Application Support',
+      );
+    });
+
+    test(r'systemTemp is the container: it wins over $HOME', () {
+      expect(
+        resolve('ios', temp: '$sim/tmp', env: {'HOME': '/elsewhere'}).path,
+        '$sim/Library/Application Support',
+      );
+    });
+
+    test(r'no container in systemTemp: $HOME, without a trailing slash', () {
+      for (final temp in ['/tmp', '/private/tmp', '/var/folders/x/T']) {
+        expect(
+          resolve('ios', temp: temp, env: {'HOME': '/h/'}).path,
+          '/h/Library/Application Support',
+          reason: temp,
+        );
+      }
+    });
+
+    test('neither: an exception naming cacheDirectory:', () {
+      expect(
+        () => resolve('ios', temp: '/var/folders/x/T'),
         throwsA(
           isA<ModelAppFolderException>().having(
             (e) => e.message,
