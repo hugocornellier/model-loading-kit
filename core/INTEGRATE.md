@@ -667,3 +667,8 @@ The first iOS 1x run failed every download-mode test: the first core read `$HOME
 runtime/bin/platform_macos.cc). The fix derives the folder from `Directory.systemTemp`
 (`<container>/tmp`, from TMPDIR, which iOS sets for every app). Any package that reads an
 environment variable on iOS has the same problem; the shared core no longer does.
+
+The final core (with `clearCache()` deleting only the package's own files) ran on branch
+`ci/mlcore32b-animal`: 1x run 48850500247 7/7 green, 10x run 48863197528 70/70 green (10 of each
+runner kind). Every cancel there was GitHub's zero-step "not acquired by Runner" on macOS/iOS,
+rerun; none was a test failure. Then the full CI of PR animal_detection#5.
