@@ -1,11 +1,10 @@
 # model-loading-kit
 
-> **Branch `core-v3.2`: READY TO INTEGRATE, not final** (2026-12-11 12:10 CST). Core v3.2 = v3.1 with no dependency
-> on `crypto`, `http` or `path_provider`: a built-in SHA-256, `dart:io` HttpClient on native and the browser `fetch`
-> on web, the app folder resolved in plain Dart, and a `fetcher` hook in place of `httpClient`. `core/lib/` on this
-> branch is v3.2. It passed its first CI run on all 6 platforms on animal_detection 5.0.1 (branch
-> `feat/no-model-deps`); the 10x stability runs are going, and small fixes may still land. This note says FINAL,
-> and `core/CORE-READY-3.2` appears, when they are green and the docs in `docs-v32/` are done.
+> **Branch `core-v3.2`: FINAL** (2026-12-11 18:10 CST). Core v3.2 = v3.1 with no dependency on `crypto`, `http` or
+> `path_provider`: a built-in SHA-256, `dart:io` HttpClient on native and the browser `fetch` on web, the app folder
+> resolved in plain Dart, a `fetcher` hook in place of `httpClient`, and `clearCache()` removing only the package's
+> own model files. `core/lib/` on this branch is v3.2; `core/CORE-READY-3.2` holds the sha256 of every core file. It
+> passed its 10x stability runs on all 6 platforms on animal_detection 5.0.1 (PR #5, d10931f6).
 
 A snapshot of the shared model-loading core ("core v3.1") that the 7 Flutter detection packages use
 (face_detection_tflite, pose_detection, hand_detection, object_detection, animal_detection, cat_detection,
