@@ -200,7 +200,7 @@ Comments and the text inside strings do not count. It is a text scan, not a
 compiler, and when it cannot tell which value an argument has, it bundles
 every file that argument could need and says so:
 
-1. If neither `ObjectDetector` nor `ObjectDetection` appears nowhere, it bundles nothing and exits with code 1.
+1. If neither `ObjectDetector` nor `ObjectDetection` appears anywhere, it bundles nothing and exits with code 1.
 2. For each call of it (`ObjectDetector(...)`, `ObjectDetector.create(...)`,
    `ObjectDetector.modelFilesFor(...)`, ...), it reads the named arguments in the
    table below. A missing argument means its default. A constant (`true`,

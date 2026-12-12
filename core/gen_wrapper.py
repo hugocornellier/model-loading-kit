@@ -180,7 +180,7 @@ def load_descriptions(path, table):
             value = value.get('description')
         if not isinstance(value, str) or not value.strip() or '\n' in value:
             fail(f'{path}: {name}: needs a one-line description')
-        if '—' in value:
+        if '\u2014' in value:
             fail(f'{path}: {name}: no em dashes in descriptions')
         result[name] = value.strip()
     return result
